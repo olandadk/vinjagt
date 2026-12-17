@@ -53,6 +53,8 @@ _QTY_PATTERNS = [
     (re.compile(r"pris\s+(?:ved|v\.)\s*(\d{1,2})\s*(?:stk\.?|fl\.?|flasker)?\s*[:\-–]?\s*(?:kr\.?\s*)?" + _NUM, re.I), "unit"),
     # "6+ flasker 109,00" / "6 fl.: 89,95" / "12 flasker á 79" -> pr. flaske eller total (afgøres af størrelsen)
     (re.compile(r"(?<![\d,.])(\d{1,2})\s*\+?\s*(?:stk\.?|fl\.?|flasker|flaske)\s*[:\-–]?\s*(?:á|a|à|kun)?\s*(?:(?:kr\.?|dkk)\s*)?" + _NUM, re.I), "auto"),
+    # "6 fl. pr. stk. 111,00 kr." / "6 stk. à pr. fl.: 89" (Calmasino: "Bedste pris 6 fl. pr. stk. 111,00 kr.")
+    (re.compile(r"(?<![\d,.])(\d{1,2})\s*(?:stk\.?|fl\.?|flasker)\s*(?:pr\.?|/)\s*(?:stk|fl|flaske)\.?\s*[:\-–]?\s*(?:(?:kr\.?|dkk)\s*)?" + _NUM, re.I), "unit"),
     # "ab 6 Flaschen je 9,90 €" / "ab 6 Flaschen: 9,90" (tysk)
     (re.compile(r"ab\s+(\d{1,2})\s*(?:flaschen|fl\.?|stück|stk\.?)\s*[:\-–]?\s*(?:je|à|a)?\s*(?:€|eur)?\s*" + _NUM, re.I), "unit"),
     # "Kassepris (6 fl.) 499" -> total

@@ -268,3 +268,8 @@ def test_tolerant_jsonld():
     p = parse_product_page(f"<html><script type='application/ld+json'>{raw}</script><h1>Rockbound Pinot Noir</h1></html>",
                            "https://x.dk/p", "r")
     assert p.producer == "Rockbound" and p.price == 299.0
+
+
+def test_quantity_price_per_bottle_after_count():
+    from vinjagt.extract import parse_quantity_prices
+    assert parse_quantity_prices("Bedste pris6 fl. pr. stk.111,00 kr.På lager", 159) == [(6, 111.0)]

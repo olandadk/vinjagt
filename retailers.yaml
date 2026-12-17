@@ -160,3 +160,8 @@
   note: Shopify-butik, lille sortiment – fri fragt fra 750 kr.
   offer_urls: [/collections/tilbud]
   request_delay: 3          # Shopify-butik: læses roligt
+
+- name: Calmasino
+  url: https://calmasino.dk
+  note: Italiensk vin (WooCommerce) – 6-flaskepris står som "Bedste pris 6 fl. pr. stk."
+  offer_urls: [/aktuelle-tilbud/]

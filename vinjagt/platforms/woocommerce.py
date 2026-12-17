@@ -32,9 +32,12 @@ def offer_ids(client, base: str, retailer: dict, info: dict) -> set[int]:
     """Produkt-id'er i tilbudskategorier, fx /produkt-kategori/aktuelle-tilbud/."""
     slugs = []
     for u in retailer.get("offer_urls") or []:
-        m = re.search(r"/(?:produkt-kategori|product-category|kategori|category)/(?:[^/]+/)*?([^/]+)/?$", urlparse(u).path)
+        path = urlparse(u).path
+        m = re.search(r"/(?:produkt-kategori|product-category|kategori|category)/(?:[^/]+/)*?([^/]+)/?$", path)
         if m:
             slugs.append(m.group(1).lower())
+        elif path.strip("/"):  # butikker uden kategoripræfiks, fx calmasino.dk/aktuelle-tilbud/ – bruges kun hvis kategorien findes
+            slugs.append(path.strip("/").split("/")[-1].lower())
     if any(urlparse(u).path in ("", "/") for u in retailer.get("offer_urls") or []):
         try:
             html = client.get_text(base + "/") or ""
