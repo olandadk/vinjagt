@@ -115,3 +115,27 @@ footer{color:var(--muted);font-size:12px;text-align:center;padding:20px}
   table.shops .hide-m{display:none}
   .only-m{display:inline}
 }
+
+/* prishistorik */
+.histbtn{display:block;margin:6px 0 0 auto;background:none;border:0;padding:0;cursor:pointer;color:var(--wine);font:inherit;font-size:12px;text-align:right}
+.histbtn .spark{margin:0 0 0 auto}
+.histbtn span{text-decoration:underline}
+dialog.hist{width:min(760px,96vw);max-height:92vh;border:1px solid var(--line);border-radius:var(--r);background:var(--panel);color:var(--ink);padding:16px 18px;box-shadow:0 10px 40px rgba(0,0,0,.25)}
+dialog.hist::backdrop{background:rgba(20,10,14,.45)}
+.hhead{display:flex;gap:12px;align-items:flex-start;justify-content:space-between}
+.hhead h2{font-size:17px;margin:0 0 10px}
+.hclose{border:0;background:none;color:var(--muted);font-size:26px;line-height:1;cursor:pointer;padding:0 4px}
+.hchart{width:100%;height:auto;display:block}
+.hchart text{font-size:11px;fill:var(--muted)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;color:var(--muted);margin:6px 0 2px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{display:inline-block;width:16px;height:3px;border-radius:2px}
+.legend i.dash{height:0;border-top:2px dashed;background:none}
+.legend i.dot{height:0;border-top:2px dotted;background:none}
+.hnotes{font-size:13px;margin:10px 0}
+.hnotes .warnt{color:var(--warn)} .hnotes .muted{color:var(--muted)}
+.htable{width:100%;border-collapse:collapse;font-size:13px}
+.htable th,.htable td{padding:5px 6px;border-bottom:1px solid var(--line);text-align:left}
+.htable .num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.htable tr.me td{font-weight:600}
+@media (max-width:640px){.htable .hide-m{display:none} dialog.hist{padding:12px}}

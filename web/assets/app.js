@@ -143,6 +143,94 @@
       <circle cx="${x(li).toFixed(1)}" cy="${y(lp).toFixed(1)}" r="2.5" fill="var(--wine)"/></svg>`;
   }
 
+  // ---------------------------------------------------------------- prishistorik (dialog med graf)
+  let histData = null;
+  const loadHist = () => histData ||= V.json("data/historik.json").catch(() => ({}));
+  const dealById = new Map(deals.map(d => [d.id, d]));
+  const DAY = 864e5, PALETTE = ["#3b6ea8", "#2f7d4f", "#b5651d", "#6a4c93", "#8a7f84", "#c0577a"];
+  const day = s => Date.parse(s + "T00:00:00Z");
+  const dShort = t => new Date(t).toLocaleDateString("da-DK", {day: "numeric", month: "short", timeZone: "UTC"});
+  const trackedDays = d => d.hs ? Math.round((built - day(d.hs)) / DAY) : 0;
+
+  function histChart(d, rows, width) {
+    const W = Math.max(300, Math.min(640, Math.round(width || 640))), H = W < 480 ? 220 : 260, L = 62, R = 12, T = 12, B = 28;
+    const main = rows.find(x => x.id === d.id) || rows[0];
+    const all = rows.flatMap(x => x.s.map(([t, p]) => [day(t), p]));
+    const bps = main.s.filter(s => s[2]).map(([t, , b]) => [day(t), b]);
+    const ts = all.map(a => a[0]), ps = [...all, ...bps].map(a => a[1]);
+    let x0 = Math.min(...ts), x1 = Math.max(Math.max(...ts), built - (built % DAY));
+    if (x1 - x0 < 7 * DAY) x0 = x1 - 7 * DAY;
+    let y0 = Math.min(...ps), y1 = Math.max(...ps);
+    const pad = Math.max((y1 - y0) * 0.08, y1 * 0.03); y0 = Math.max(0, y0 - pad); y1 += pad;
+    const X = t => L + (t - x0) * (W - L - R) / (x1 - x0), Y = p => T + (y1 - p) * (H - T - B) / (y1 - y0);
+    const step = pts => pts.map(([t, p], i) => (i ? `H${X(t).toFixed(1)}V${Y(p).toFixed(1)}` : `M${X(t).toFixed(1)},${Y(p).toFixed(1)}`)).join("");
+    // akser
+    const yt = [], stepY = (y1 - y0) / 4;
+    for (let i = 0; i <= 4; i++) yt.push(y0 + i * stepY);
+    let g = yt.map(v => `<line x1="${L}" x2="${W - R}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" stroke="var(--line)"/>
+      <text x="${L - 6}" y="${(Y(v) + 4).toFixed(1)}" text-anchor="end">${Math.round(v).toLocaleString("da-DK")} kr.</text>`).join("");
+    const span = (x1 - x0) / DAY, every = span <= 21 ? 1 : span <= 70 ? 7 : 0;
+    const xt = [];
+    if (every) for (let t = x0; t <= x1; t += every * DAY) xt.push([t, dShort(t)]);
+    else for (let m = new Date(x0); m <= x1; m.setUTCMonth(m.getUTCMonth() + 1, 1)) {
+      const t = Date.UTC(m.getUTCFullYear(), m.getUTCMonth(), 1);
+      if (t >= x0) xt.push([t, new Date(t).toLocaleDateString("da-DK", {month: "short", year: "2-digit", timeZone: "UTC"})]);
+    }
+    const skip = Math.ceil(xt.length / (W < 480 ? 4 : 7));
+    g += xt.filter((_, i) => i % skip === 0).map(([t, s]) => `<text x="${X(t).toFixed(1)}" y="${H - 8}" text-anchor="middle">${s}</text>`).join("");
+    // laveste pris nogensinde
+    if (d.le) g += `<line x1="${L}" x2="${W - R}" y1="${Y(d.le).toFixed(1)}" y2="${Y(d.le).toFixed(1)}" stroke="var(--ok)" stroke-dasharray="2 3"/>`;
+    // førpris hos forhandleren
+    if (bps.length) {
+      const segs = []; let cur = [];
+      main.s.forEach(([t, , b]) => { if (b) cur.push([day(t), b]); else if (cur.length) { segs.push(cur); cur = []; } });
+      if (cur.length) segs.push(cur);
+      g += segs.map(s => `<path d="${step(s.length > 1 ? s : [s[0], [s[0][0] + DAY / 2, s[0][1]]])}" fill="none" stroke="var(--gold)" stroke-width="1.5" stroke-dasharray="6 4"/>`).join("");
+    }
+    // forhandlernes priser – den valgte forhandler til sidst, så den ligger øverst
+    const others = rows.filter(x => x !== main);
+    [...others, main].forEach(x => {
+      const col = x === main ? "var(--wine)" : PALETTE[others.indexOf(x) % PALETTE.length];
+      const pts = x.s.map(([t, p]) => [day(t), p]);
+      g += `<path d="${step(pts)}" fill="none" stroke="${col}" stroke-width="${x === main ? 2.5 : 1.6}" stroke-linejoin="round"/>`;
+      g += pts.map(([t, p]) => `<circle cx="${X(t).toFixed(1)}" cy="${Y(p).toFixed(1)}" r="${x === main ? 3 : 2.2}" fill="${col}">
+        <title>${dShort(t)}: ${V.kr(p)} – ${V.esc(shopName[x.r] || x.r)}</title></circle>`).join("");
+    });
+    const legend = [...[main, ...others].map((x, i) => `<span><i style="background:${x === main ? "var(--wine)" : PALETTE[(i - 1) % PALETTE.length]}"></i>${V.esc(shopName[x.r] || x.r)}</span>`),
+      bps.length ? `<span><i class="dash" style="border-color:var(--gold)"></i>førpris (${V.esc(shopName[main.r] || main.r)})</span>` : "",
+      d.le ? `<span><i class="dot" style="border-color:var(--ok)"></i>laveste pris set</span>` : ""].join("");
+    return `<svg class="hchart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Prisudvikling">${g}</svg><div class="legend">${legend}</div>`;
+  }
+
+  async function openHist(id) {
+    const d = dealById.get(id), dlg = $("hist");
+    if (!d) return;
+    $("histTitle").textContent = d.n;
+    $("histBody").innerHTML = `<p class="empty">Henter prishistorik …</p>`;
+    dlg.showModal();
+    const rows = (await loadHist())[String(d.g)] || [];
+    if (!rows.length) { $("histBody").innerHTML = `<p class="empty">Ingen prishistorik for denne vin endnu.</p>`; return; }
+    const days = trackedDays(d);
+    const main = rows.find(x => x.id === d.id) || rows[0];
+    const table = rows.map(x => {
+      const ps = x.s.map(s => s[1]), now = x.s[x.s.length - 1];
+      return `<tr${x === main ? ' class="me"' : ""}><td>${V.esc(shopName[x.r] || x.r)}</td><td class="num">${V.kr(now[1])}</td>
+        <td class="num">${V.kr(Math.min(...ps))}</td><td class="num hide-m">${V.kr(Math.max(...ps))}</td>
+        <td class="num">${now[2] ? V.kr(now[2]) : "–"}</td><td class="num hide-m">${dShort(day(now[0]))}</td></tr>`;
+    }).join("");
+    const notes = [];
+    notes.push(`Fulgt i ${days.toLocaleString("da-DK")} ${days === 1 ? "dag" : "dage"} (siden ${dShort(day(d.hs))})`);
+    if (d.le) notes.push(`Laveste pris set: <b>${V.kr(d.le)}</b> hos ${V.esc(shopName[d.lr] || d.lr)} (${dShort(day(d.ld))})`);
+    if (d.fl.includes("førpris aldrig set")) {
+      const hi = Math.max(...main.s.map(s => s[1]));
+      notes.push(`<span class="warnt">Førprisen ${V.kr(d.bp)} har vi aldrig set hos ${V.esc(shopName[d.r] || d.r)} – højeste pris i perioden er ${V.kr(hi)}</span>`);
+    }
+    if (days < 30) notes.push(`<span class="muted">Historikken er stadig kort – den bliver mere sigende efter et par måneders scanninger.</span>`);
+    $("histBody").innerHTML = histChart(d, rows, $("histBody").clientWidth) + `<p class="hnotes">${notes.join("<br>")}</p>
+      <table class="htable"><thead><tr><th>Forhandler</th><th class="num">Nu</th><th class="num">Laveste</th><th class="num hide-m">Højeste</th>
+      <th class="num">Førpris</th><th class="num hide-m">Sidst set</th></tr></thead><tbody>${table}</tbody></table>`;
+  }
+
   function shipping(r) {
     const s = shopById[r] || {};
     if (s.free_shipping_over != null) return `fri fragt over ${V.kr(s.free_shipping_over)}`;
@@ -160,11 +248,13 @@
       return `<span class="tag" title="${title}${kal}">${r.u ? `<a href="${V.esc(r.u)}" target="_blank" rel="noopener">${label}</a>` : label}${r.own ? " *" : ""}</span>`;
     }).join("");
     const fxTag = d.fx ? `<span class="tag warn" title="Udenlandsk webshop: pris omregnet til kroner, uden dansk vinafgift, moms-forskel og fragt">${V.esc(d.fx)}-shop · omregnet, uden dansk afgift</span>` : "";
-    const lowest = d.lo && (d.h || []).filter(p => p != null).length >= 4 && d.p1 <= d.lo * 1.005;
+    const everLow = d.le && trackedDays(d) >= 30 && d.p1 <= d.le * 1.005;
+    const lowest = !everLow && d.lo && (d.h || []).filter(p => p != null).length >= 4 && d.p1 <= d.lo * 1.005;
     const flags = (d._new ? `<span class="tag new" title="Tilbuddet startede ${V.esc(d.sd)}">ny</span>` : "") + fxTag +
       (d.of ? `<span class="tag good" title="Forhandleren har selv sat varen ned">forhandlertilbud</span>` : "") +
+      (everLow ? `<span class="tag good" title="Den laveste pris vinjagten har set for vinen hos nogen forhandler (fulgt siden ${V.esc(d.hs)})">laveste pris set</span>` : "") +
       (lowest ? `<span class="tag good" title="Ingen lavere pris hos forhandleren de sidste 90 dage">laveste pris i 90 dage</span>` : "") +
-      d.fl.map(f => `<span class="tag ${f.includes("ikke") ? "warn" : "good"}"${f === "fra nyhedsbrev" && d.ml ? ` title="${V.esc(d.ml)}"` : ""}>${V.esc(f)}</span>`).join("");
+      d.fl.map(f => `<span class="tag ${/ikke|aldrig|usikker/.test(f) ? "warn" : "good"}"${f === "fra nyhedsbrev" && d.ml ? ` title="${V.esc(d.ml)}"` : ""}>${V.esc(f)}</span>`).join("");
     const was = d.bp ? `<div class="was">${d.bk === "vejledende" ? "Vejl." : "Før"} <s>${V.kr(d.bp)}</s></div>` : "";
     const mkt = d.m1 ? `<div class="was">Andre (${d.mn}): ${V.kr(d.m1)}</div>` : "";
     const lo = d.lo && !lowest && d.lo < d.p1 ? `<div class="was" title="Laveste pris hos forhandleren de sidste 90 dage">Laveste 90 dage: ${V.kr(d.lo)}</div>` : "";
@@ -187,7 +277,7 @@
         ${alsoHtml}
       </div></div>
       <div class="price"><div class="big">${V.kr(main)} <small>/fl.</small></div>
-        <div class="alt">${V.kr(alt)} ${altLabel}</div>${was}${mkt}${lo}${spark(d)}</div>
+        <div class="alt">${V.kr(alt)} ${altLabel}</div>${was}${mkt}${lo}${d.hs ? `<button class="histbtn" data-id="${d.id}" title="Vis prisudviklingen hos alle forhandlere">${spark(d)}<span>Prishistorik ›</span></button>` : spark(d)}</div>
       <div class="deal">${d.d > 0 ? `<span class="badge${d.d < 10 ? " small" : ""}">−${Math.round(d.d)} %</span>` : ""}
         <div class="ref">${d.ref ? `ift. ${V.esc(d.ref)}` : "god værdi for pengene"}</div>
         ${d.ch && d.ch.p < d.p1 ? `<div class="ref">Billigere hos <a href="${V.esc(d.ch.u)}" target="_blank" rel="noopener">${V.esc(shopName[d.ch.r] || d.ch.r)}</a>: ${V.kr(d.ch.p)}</div>` : ""}
@@ -224,10 +314,13 @@
     $("ftoggle").setAttribute("aria-expanded", open);
   });
   $("list").addEventListener("click", e => {
+    const h = e.target.closest(".histbtn"); if (h) { openHist(Number(h.dataset.id)); return; }
     const b = e.target.closest(".fav"); if (!b) return;
     favs.has(b.dataset.u) ? favs.delete(b.dataset.u) : favs.add(b.dataset.u);
     saveFavs(); render();
   });
+  $("histClose").addEventListener("click", () => $("hist").close());
+  $("hist").addEventListener("click", e => { if (e.target === $("hist")) $("hist").close(); });
   $("more").addEventListener("click", () => { st.shown += PAGE; render(); });
   render();
 })();

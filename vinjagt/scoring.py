@@ -18,6 +18,7 @@ from __future__ import annotations
 import json
 import math
 from collections import defaultdict
+from datetime import date
 from statistics import median
 
 from .extract import to_points
@@ -199,7 +200,12 @@ def evaluate(wines: list[dict], groups: dict[int, int], history: dict[int, dict]
             refs.append(("egen prishistorik", hist["med90"], W_HISTORY))
         if w.get("before_price"):
             wgt = W_BEFORE.get(w.get("before_kind") or "førpris", 0.6)
-            if hist.get("n30", 0) >= 5 and hist["min30"] < w["before_price"] * 0.97:
+            tracked = (date.today() - date.fromisoformat(hist["first"])).days if hist.get("first") else 0
+            if tracked >= 30 and hist.get("days", 0) >= 20 and w["before_price"] > hist["hi_all"] * 1.03:
+                # vi har fulgt vinen i over en måned, og den har aldrig kostet førprisen hos forhandleren
+                wgt = W_SUSPECT
+                flags.append("førpris aldrig set")
+            elif hist.get("n30", 0) >= 5 and hist["min30"] < w["before_price"] * 0.97:
                 wgt = W_SUSPECT
                 flags.append("førpris ikke bekræftet")
             refs.append(("vejl. pris" if w.get("before_kind") == "vejledende" else "førpris", w["before_price"], wgt))

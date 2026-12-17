@@ -136,6 +136,36 @@ class DB:
             "SELECT day, price_1, price_6, before_price FROM price_history WHERE wine_id=? "
             "AND day >= date('now', ?) ORDER BY day", (wine_id, f"-{days} days"))]
 
+    def price_series(self, wine_ids, days: int = 400, floor: float = 20.0) -> dict[int, list]:
+        """Prisforløb pr. vin som knækpunkter: [[dag, pris, førpris], ...]. Kun dage hvor prisen eller førprisen
+        ændrede sig kommer med, plus den sidste dag vinen blev set – så filen forbliver lille."""
+        out: dict[int, list] = {}
+        ids = sorted(set(wine_ids))
+        for i in range(0, len(ids), 500):
+            chunk = ids[i:i + 500]
+            last: dict[int, list] = {}
+            for wid, day, p, b in self.c.execute(
+                    f"SELECT wine_id, day, price_1, before_price FROM price_history WHERE wine_id IN "
+                    f"({','.join('?' * len(chunk))}) AND day >= date('now', ?) AND price_1 >= ? ORDER BY wine_id, day",
+                    (*chunk, f"-{days} days", floor)):
+                pts = out.setdefault(wid, [])
+                b = b if b and b > p else None
+                if pts and pts[-1][1] == p and pts[-1][2] == b:
+                    last[wid] = [day, p, b]
+                    continue
+                if wid in last:  # afslut forrige periode på dens sidste dag
+                    pts.append(last.pop(wid))
+                pts.append([day, p, b])
+            for wid, pt in last.items():
+                out[wid].append(pt)
+        return out
+
+    def price_extremes(self, floor: float = 20.0) -> dict[int, dict]:
+        """Laveste og højeste pris nogensinde set pr. vin (1 fl.), første dag og antal dage med pris."""
+        return {r[0]: {"lo_all": r[1], "hi_all": r[2], "first": r[3], "days": r[4]} for r in self.c.execute(
+            "SELECT wine_id, MIN(price_1), MAX(price_1), MIN(day), COUNT(*) FROM price_history WHERE price_1 >= ? "
+            "GROUP BY wine_id", (floor,))}
+
     def history_summary(self, max_age_days: float = 10, days: int = 120) -> dict[int, dict]:
         """Prishistorik opsummeret pr. vin (kun vine set inden for `max_age_days`).
 
@@ -146,6 +176,7 @@ class DB:
           lo90   laveste pris de sidste 90 dage (inkl. i dag)
           since  første dag i den nuværende periode med (højst) den nuværende pris
           weeks  laveste pris pr. uge, 13 uger, ældste først (None = ingen data)
+          lo_all/hi_all/first/days  laveste/højeste pris nogensinde, første dag og antal dage (hele historikken)
         """
         today = date.today()
         cutoff = time.time() - max_age_days * 86400
@@ -185,6 +216,9 @@ class DB:
                 cur_id, rows, cur_price = wid, [], cur
             rows.append((date.fromisoformat(day), p))
         flush()
+        for wid, x in self.price_extremes().items():
+            if wid in out:
+                out[wid].update(x)
         return out
 
     def set_wine_key(self, wid: int, key: str):

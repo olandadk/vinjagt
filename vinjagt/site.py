@@ -30,6 +30,7 @@ def build(db, cfg: dict, retailers_cfg: list[dict]) -> dict:
     rmap = {r["id"]: r for r in retailers_cfg}
     deals, stats = evaluate(wines, groups, history, ext, rmap, cfg["scoring"])
     deals = deals[: int(cfg["site"]["max_deals"])]
+    historik = _price_history(db, deals, wines, groups)
     from .platforms.generic import url_key
     mail_subjects = {url_key(m["url"]): m["subject"] for m in db.mail_links(float((cfg.get("mail") or {}).get("keep_days", 14)))}
     for d in deals:
@@ -98,8 +99,33 @@ def build(db, cfg: dict, retailers_cfg: list[dict]) -> dict:
     _dump(os.path.join(site, "data", "retailers.json"), shops)
     _dump(os.path.join(site, "data", "meta.json"), meta)
     _dump(os.path.join(site, "data", "kilder.json"), kilder)
+    _dump(os.path.join(site, "data", "historik.json"), historik)
     log.info("Side bygget: %d tilbud ud af %d vine på %.1fs", len(deals), stats.get("vine", 0), time.time() - t0)
     return meta
+
+
+def _price_history(db, deals: list[dict], wines: list[dict], groups: dict[int, int]) -> dict:
+    """Prisforløb for tilbudenes vine – samme vin hos alle forhandlere – til grafen på siden (hentes først,
+    når man åbner den). Tilføjer laveste pris nogensinde set (le/lr/ld) og første dag med data (hs) til tilbuddet."""
+    by_id = {w["id"]: w for w in wines}
+    members: dict[int, list[int]] = {}
+    for wid, gid in groups.items():
+        members.setdefault(gid, []).append(wid)
+    gids = {d["g"] for d in deals}
+    series = db.price_series([wid for g in gids for wid in members.get(g, [g])])
+    out: dict[str, list] = {}
+    for g in gids:
+        rows = [{"r": by_id[wid]["retailer_id"], "id": wid, "s": series[wid]}
+                for wid in members.get(g, [g]) if wid in by_id and series.get(wid)]
+        if rows:
+            out[str(g)] = rows
+    for d in deals:
+        rows = out.get(str(d["g"])) or []
+        pts = [(p, day, x["r"]) for x in rows for day, p, _b in x["s"]]
+        if pts:
+            p, day, r = min(pts, key=lambda t: (t[0], t[1]))
+            d.update(le=p, ld=day, lr=r, hs=min(day for _, day, _ in pts))
+    return out
 
 
 def _dump(path, obj):

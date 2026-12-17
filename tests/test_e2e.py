@@ -78,6 +78,9 @@ def test_end_to_end(tmp_path):
         assert all(x["p6"] <= x["p1"] for x in deals)
         assert all({"g", "sd", "h", "lo"} <= x.keys() for x in deals)
         assert any(len([p for p in x["h"] if p is not None]) >= 2 for x in deals)  # prishistorik til grafen
+        hist = json.loads((site / "data" / "historik.json").read_text())
+        assert all(str(x["g"]) in hist and x["le"] and x["hs"] for x in deals)
+        assert any(len(rows) >= 2 for rows in hist.values())  # samme vin hos flere forhandlere
         assert any(x["p6"] < x["p1"] for x in deals if x["r"] == "shop-woo")
         assert any(x["p6"] < x["p1"] for x in deals if x["r"] == "shop-generisk")
         assert any(x["of"] for x in deals) and not all(x["of"] for x in deals)
