@@ -154,3 +154,9 @@
   url: https://eriksorensenvin.dk
   offer_urls: [/kategori/produkter/tilbud/]
 
+
+- name: Winefriends
+  url: https://winefriends.dk
+  note: Shopify-butik, lille sortiment – fri fragt fra 750 kr.
+  offer_urls: [/collections/tilbud]
+  request_delay: 3          # Shopify-butik: læses roligt
